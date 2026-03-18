@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FoodAI - המלצות אוכל חכמות</title>
+    <style>
+        :root {
+            --primary: #ff6b6b;
+            --secondary: #4ecdc4;
+            --dark: #2d3436;
+            --light: #f9f9f9;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--light);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: var(--dark);
+        }
+
+        .container {
+            background: white;
+            width: 90%;
+            max-width: 500px;
+            padding: 30px;
+            border-radius: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        #clock {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--secondary);
+            margin-bottom: 5px;
+        }
+
+        .greeting {
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            color: #636e72;
+        }
+
+        .recommendation-card {
+            background: #fff5f5;
+            padding: 25px;
+            border-radius: 20px;
+            border: 2px dashed var(--primary);
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+        }
+
+        .food-emoji {
+            font-size: 60px;
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        .food-name {
+            font-size: 1.8rem;
+            font-weight: bold;
+            display: block;
+        }
+
+        .ai-logic {
+            font-size: 0.9rem;
+            font-style: italic;
+            color: #b2bec3;
+            margin-top: 10px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+
+        .btn-like { background-color: var(--secondary); color: white; }
+        .btn-dislike { background-color: #dfe6e9; color: var(--dark); }
+        button:hover { transform: scale(1.05); }
+
+        .stats-panel {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+            font-size: 0.85rem;
+            text-align: right;
+        }
+
+        .health-tip {
+            background: #e1f5fe;
+            padding: 10px;
+            border-radius: 10px;
+            margin-top: 15px;
+            font-size: 0.9rem;
+            color: #0288d1;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="clock">00:00:00</div>
+    <div id="greeting" class="greeting">טוען נתונים...</div>
+
+    <div class="recommendation-card">
+        <span id="foodEmoji" class="food-emoji">🥣</span>
+        <span id="foodName" class="food-name">מחפש המלצה...</span>
+        <div id="aiLogic" class="ai-logic">המערכת לומדת את ההעדפות שלך</div>
+    </div>
+
+    <div class="actions">
+        <button class="btn-like" onclick="feedback(true)">זה נראה מעולה! 👍</button>
+        <button class="btn-dislike" onclick="feedback(false)">פחות מתאים עכשיו 👎</button>
+    </div>
+
+    <div class="health-tip" id="healthTip">
+        טיפ: שתיית מים לפני האוכל משפרת את העיכול.
+    </div>
+
+    <div class="stats-panel">
+        <strong>סטטוס למידת AI:</strong>
+        <div id="learningProgress">דיוק: 0% (נדרשות עוד בחירות)</div>
+    </div>
+</div>
+
+<script>
+    // מסד נתונים של מאכלים לפי קטגוריות זמן
+    const foodDB = {
+        morning: [
+            { name: "שקשוקה חמה", emoji: "🍳", weight: 1 },
+            { name: "מוזלי עם פירות", emoji: "🥣", weight: 1 },
+            { name: "פנקייק מפנק", emoji: "🥞", weight: 1 },
+            { name: "כריך חביתה", emoji: "🥪", weight: 1 }
+        ],
+        noon: [
+            { name: "המבורגר וצ'יפס", emoji: "🍔", weight: 1 },
+            { name: "סלט עוף רענן", emoji: "🥗", weight: 1 },
+            { name: "פסטה ברוטב עגבניות", emoji: "🍝", weight: 1 },
+            { name: "סושי מעולה", emoji: "🍣", weight: 1 }
+        ],
+        evening: [
+            { name: "פיצה מרגריטה", emoji: "🍕", weight: 1 },
+            { name: "מרק ירקות עשיר", emoji: "🍲", weight: 1 },
+            { name: "טוסט גבינה צהובה", emoji: "🥪", weight: 1 },
+            { name: "סלמון בתנור", emoji: "🐟", weight: 1 }
+        ],
+        night: [
+            { name: "גלידה קרירה", emoji: "🍦", weight: 1 },
+            { name: "קערת פופקורן", emoji: "🍿", weight: 1 },
+            { name: "עוגיה וכוס חלב", emoji: "🍪", weight: 1 },
+            { name: "פרי מרענן", emoji: "🍎", weight: 1 }
+        ]
+    };
+
+    let currentFood = null;
+    let totalInteractions = parseInt(localStorage.getItem('totalInteractions')) || 0;
+
+    // פונקציית השעון
+    function updateClock() {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('he-IL', { hour12: false });
+        document.getElementById('clock').textContent = timeStr;
+        
+        const hour = now.getHours();
+        let greeting = "";
+        if (hour >= 5 && hour < 12) greeting = "בוקר טוב! זמן לארוחת בוקר.";
+        else if (hour >= 12 && hour < 17) greeting = "צהריים טובים! מה אוכלים היום?";
+        else if (hour >= 17 && hour < 22) greeting = "ערב טוב, זמן להירגע עם משהו טעים.";
+        else greeting = "לילה טוב... רעב של חצות?";
+        
+        document.getElementById('greeting').textContent = greeting;
+    }
+
+    // קבלת קטגוריה לפי שעה
+    function getTimeSlot() {
+        const hour = new Date().getHours();
+        if (hour >= 5 && hour < 12) return 'morning';
+        if (hour >= 12 && hour < 17) return 'noon';
+        if (hour >= 17 && hour < 22) return 'evening';
+        return 'night';
+    }
+
+    // המלצה חכמה
+    function recommend() {
+        const slot = getTimeSlot();
+        const options = foodDB[slot];
+        
+        // שליפת משקלים מה-localStorage אם קיימים
+        options.forEach(food => {
+            const savedWeight = localStorage.getItem(`weight_${food.name}`);
+            if (savedWeight) food.weight = parseFloat(savedWeight);
+        });
+
+        // בחירה מבוססת משקלים (Weighted Random)
+        const totalWeight = options.reduce((sum, f) => sum + f.weight, 0);
+        let random = Math.random() * totalWeight;
+        
+        for (let food of options) {
+            if (random < food.weight) {
+                currentFood = food;
+                break;
+            }
+            random -= food.weight;
+        }
+
+        document.getElementById('foodEmoji').textContent = currentFood.emoji;
+        document.getElementById('foodName').textContent = currentFood.name;
+        
+        // הסבר ה"בינה"
+        const accuracy = Math.min(100, (totalInteractions * 5));
+        document.getElementById('learningProgress').textContent = `דיוק: ${accuracy}% (${totalInteractions} אינטראקציות)`;
+        
+        if (currentFood.weight > 1) {
+            document.getElementById('aiLogic').textContent = `מבוסס על זה שאהבת ${currentFood.name} בעבר`;
+        } else {
+            document.getElementById('aiLogic').textContent = `מנסה להכיר את הטעם שלך...`;
+        }
+    }
+
+    // פידבק מהמשתמש (הלמידה)
+    function feedback(isPositive) {
+        if (!currentFood) return;
+
+        totalInteractions++;
+        localStorage.setItem('totalInteractions', totalInteractions);
+
+        let currentWeight = parseFloat(localStorage.getItem(`weight_${currentFood.name}`)) || 1;
+        
+        if (isPositive) {
+            currentWeight += 0.5; // העלאת עדיפות
+        } else {
+            currentWeight = Math.max(0.1, currentWeight - 0.3); // הורדת עדיפות
+        }
+
+        localStorage.setItem(`weight_${currentFood.name}`, currentWeight);
+        
+        // אפקט ויזואלי קטן וטעינה מחדש
+        document.querySelector('.recommendation-card').style.opacity = '0';
+        setTimeout(() => {
+            recommend();
+            document.querySelector('.recommendation-card').style.opacity = '1';
+        }, 300);
+    }
+
+    // טיפים משתנים
+    const tips = [
+        "טיפ: חלבון בבוקר עוזר לשמור על שובע לאורך זמן.",
+        "טיפ: נסו להימנע מארוחות כבדות שעתיים לפני השינה.",
+        "טיפ: ירקות צבעוניים מוסיפים ויטמינים חיוניים לארוחה.",
+        "טיפ: לעיסה איטית עוזרת למערכת העיכול ולתחושת שובע."
+    ];
+    document.getElementById('healthTip').textContent = tips[Math.floor(Math.random() * tips.length)];
+
+    // אתחול
+    setInterval(updateClock, 1000);
+    updateClock();
+    recommend();
+</script>
+
+</body>
+</html>
